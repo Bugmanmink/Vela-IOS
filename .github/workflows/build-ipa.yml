@@ -2,7 +2,7 @@ name: Build Vela.ipa
 
 on:
   push:
-    branches: [main]
+    branches: [main, step2-playlists]
     paths-ignore: ["**.md"]
   workflow_dispatch:
     inputs:
