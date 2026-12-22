@@ -117,6 +117,11 @@ struct Playlist: Identifiable, Codable, Hashable, Sendable {
         updatedAt = date
     }
 
+    /// Drops songs that aren't in the library. This is a repair, so it doesn't count as an update.
+    mutating func keepOnly(_ knownTrackIDs: Set<UUID>) {
+        trackIDs.removeAll { !knownTrackIDs.contains($0) }
+    }
+
     /// Uses the same offset meaning as SwiftUI's `onMove`.
     mutating func moveTracks(fromOffsets source: IndexSet, toOffset destination: Int, at date: Date = Date()) {
         let reordered = trackIDs.relocating(fromOffsets: source, toOffset: destination)

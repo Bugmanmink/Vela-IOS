@@ -10,6 +10,7 @@ final class AppModel {
     let player: AudioPlayerManager
     let imports: ImportCoordinator
     let artworkStore: ArtworkStore
+    let exporter: PlaylistExporter
 
     @ObservationIgnored private var hasStarted = false
     /// Files opened from another app before the library had finished loading.
@@ -20,6 +21,7 @@ final class AppModel {
         let artworkStore = ArtworkStore(locations: locations)
         self.library = library
         self.artworkStore = artworkStore
+        self.exporter = PlaylistExporter(locations: locations)
         self.player = AudioPlayerManager(
             library: library,
             source: LocalFileSource(locations: locations),
@@ -49,6 +51,15 @@ final class AppModel {
             filesWaitingForLibrary.append(url)
         } else {
             imports.importFiles([url])
+        }
+    }
+
+    /// Runs a change to the library and shows a message if it can't be made.
+    func attempt(_ change: () throws -> Void) {
+        do {
+            try change()
+        } catch {
+            library.notice = error.localizedDescription
         }
     }
 

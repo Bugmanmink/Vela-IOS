@@ -59,7 +59,12 @@ final class LibraryStore {
         do {
             let result = try await fileStore.load()
             tracks = result.document.tracks
-            playlists = result.document.playlists
+            let knownTrackIDs = Set(tracks.map(\.id))
+            playlists = result.document.playlists.map { playlist in
+                var playlist = playlist
+                playlist.keepOnly(knownTrackIDs)
+                return playlist
+            }
             settings = result.document.settings
             rebuildIndex()
             notice = result.recoveryNotice

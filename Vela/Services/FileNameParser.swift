@@ -39,6 +39,11 @@ enum FileNameParser {
     /// A name that is readable in the Files app and unique to the file's contents.
     static func storedFileName(title: String, artist: String, contentHash: String, fileExtension: String) -> String {
         let label = artist.isEmpty ? title : "\(artist) - \(title)"
+        return "\(safeStem(label)) [\(contentHash.prefix(8))].\(fileExtension.lowercased())"
+    }
+
+    /// Removes what a file name can't hold on iOS, macOS or Windows, and keeps it to a safe length.
+    static func safeStem(_ label: String) -> String {
         let forbidden = CharacterSet(charactersIn: "/\\:*?\"<>|").union(.controlCharacters).union(.newlines)
         let safe = label
             .components(separatedBy: forbidden)
@@ -53,6 +58,6 @@ enum FileNameParser {
         }
         while shortened.hasPrefix(".") { shortened.removeFirst() }
         let stem = shortened.trimmingCharacters(in: .whitespaces)
-        return "\(stem.isEmpty ? "Audio" : stem) [\(contentHash.prefix(8))].\(fileExtension.lowercased())"
+        return stem.isEmpty ? "Audio" : stem
     }
 }

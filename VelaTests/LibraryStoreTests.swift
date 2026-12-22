@@ -184,6 +184,18 @@ struct LibraryStoreTests {
         #expect(url.deletingLastPathComponent().lastPathComponent == "Audio")
     }
 
+    @Test func playlistsDropSongsTheLibraryNoLongerHas() async throws {
+        let temporary = try TemporaryLibrary()
+        defer { temporary.remove() }
+        let kept = try temporary.makeTrack("Kept")
+        let document = LibraryDocument(
+            tracks: [kept], playlists: [Playlist(name: "Mix", trackIDs: [UUID(), kept.id])]
+        )
+        try document.encoded().write(to: temporary.locations.libraryFile)
+        let store = await openStore(temporary)
+        #expect(store.playlists.first?.trackIDs == [kept.id])
+    }
+
     @Test func oldFilesWithMissingFieldsStillOpen() throws {
         let json = #"{"schemaVersion":1,"tracks":[{"id":"\#(UUID().uuidString)","title":"Old"}]}"#
         let document = try LibraryDocument.decoded(from: Data(json.utf8))

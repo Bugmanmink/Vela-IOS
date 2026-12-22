@@ -24,6 +24,7 @@ actor ArtworkStore {
 
     private let locations: LibraryLocations
     private let cache = NSCache<NSString, UIImage>()
+    private var palettes: [String: ArtworkPalette] = [:]
 
     init(locations: LibraryLocations) {
         self.locations = locations
@@ -77,6 +78,40 @@ actor ArtworkStore {
         let result = UIImage(cgImage: image)
         cache.setObject(result, forKey: key, cost: image.bytesPerRow * image.height)
         return result
+    }
+
+    /// The cover's main color. It is worked out once per cover from a tiny copy of it.
+    func palette(for reference: ArtworkReference) -> ArtworkPalette? {
+        guard let fileName = reference.fileName else { return nil }
+        if let known = palettes[fileName] { return known }
+
+        let url = locations.artworkFile(named: fileName)
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let image = Self.downsample(source, maximumPixelSize: 32),
+              let palette = ArtworkPalette(rgbaPixels: Self.rgbaPixels(of: image))
+        else {
+            return nil
+        }
+        palettes[fileName] = palette
+        return palette
+    }
+
+    private static func rgbaPixels(of image: CGImage) -> [UInt8] {
+        let (width, height) = (image.width, image.height)
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        pixels.withUnsafeMutableBytes { buffer in
+            let context = CGContext(
+                data: buffer.baseAddress,
+                width: width,
+                height: height,
+                bitsPerComponent: 8,
+                bytesPerRow: width * 4,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            )
+            context?.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        }
+        return pixels
     }
 
     private static func downsample(_ source: CGImageSource, maximumPixelSize: Int) -> CGImage? {

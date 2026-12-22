@@ -30,6 +30,10 @@ Tap the checklist button at the top left of the Songs screen. **Device Checks** 
 - locking the screen while a song plays, and using the Lock Screen controls
 - pulling out an AirPod, and taking a call
 - closing and reopening the app
+- opening Now Playing from the mini-player, then swiping down to close it
+- making a playlist, adding songs, dragging them into a new order and exporting it
+
+The volume slider only appears on a real iPhone. The Simulator doesn't show it.
 
 ## Where your music is
 
@@ -43,6 +47,12 @@ Everything is in the Files app under **On My iPhone → Vela**:
 | `Artwork` | Cover art |
 
 **Deleting the app deletes this folder.** Copy it somewhere else first if you need to reinstall under a different certificate. Backup and restore inside the app come in step 6.
+
+## Playlists
+
+Playlists are saved in `Library.json` along with the songs, so they survive a restart. Each one can have a name, an emoji and a cover from your photos. Without a cover, Vela makes one from the songs in it.
+
+The export button makes one zip with the playlist's audio files, numbered in order, and an `.m3u8` playlist that most music apps can open.
 
 ## Mindcorpus rules
 
@@ -63,7 +73,10 @@ Vela/App                  entry point and wiring
 Vela/Models               tracks, playlists, receipts, settings
 Vela/Storage              library file, library in memory, artwork
 Vela/Audio                player, queue, Lock Screen, audio session
-Vela/Services             file import, tags, song matching
-Vela/Features             screens
+Vela/Services             file import, tags, song matching, playlist export
+Vela/Features/Library     songs, file picker, cover art
+Vela/Features/Player      mini-player, Now Playing, queue
+Vela/Features/Playlists   playlists, playlist page, editor
+Vela/Features/Settings    device checks and app icon
 VelaTests                 unit tests
 ```

@@ -8,10 +8,17 @@ struct ArtworkView: View {
 
     let reference: ArtworkReference?
     let size: CGFloat
+    var cornerRadius: CGFloat?
 
     @State private var image: UIImage?
 
+    private struct Request: Equatable {
+        let reference: ArtworkReference?
+        let pixelSize: Int
+    }
+
     var body: some View {
+        let request = Request(reference: reference, pixelSize: Int(size * displayScale))
         ZStack {
             Rectangle()
                 .fill(.quaternary)
@@ -26,16 +33,24 @@ struct ArtworkView: View {
             }
         }
         .frame(width: size, height: size)
-        .clipShape(.rect(cornerRadius: size * 0.14, style: .continuous))
+        .clipShape(.rect(cornerRadius: cornerRadius ?? size * 0.14, style: .continuous))
         .accessibilityHidden(true)
-        .task(id: reference) {
-            guard let reference else {
+        .task(id: request) {
+            guard let reference = request.reference, request.pixelSize > 0 else {
                 image = nil
                 return
             }
-            image = await model.artworkStore.image(
-                for: reference, maximumPixelSize: Int(size * displayScale)
+            let loaded = await model.artworkStore.image(
+                for: reference, maximumPixelSize: request.pixelSize
             )
+            // A row can be reused for another song while its cover loads.
+            if !Task.isCancelled { image = loaded }
         }
+    }
+}
+
+extension Color {
+    init(_ color: RGBColor) {
+        self.init(.sRGB, red: color.red, green: color.green, blue: color.blue, opacity: 1)
     }
 }

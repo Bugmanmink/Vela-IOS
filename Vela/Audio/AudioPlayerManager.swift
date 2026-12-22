@@ -16,6 +16,8 @@ final class AudioPlayerManager {
     private(set) var currentTime: TimeInterval = 0
     private(set) var duration: TimeInterval = 0
     private(set) var outputName = ""
+    /// Where the queue came from, such as a playlist's name.
+    private(set) var queueTitle: String?
     private(set) var errorMessage: String?
     /// For binding to an alert. Closing the alert clears the message.
     var isErrorPresented: Bool {
@@ -83,8 +85,14 @@ final class AudioPlayerManager {
 
     /// Replaces the queue and starts playing. Leave `index` out to start wherever the queue
     /// begins, which is a random song when shuffle is on.
-    func play(_ trackIDs: [UUID], startingAt index: Int? = nil, shuffled: Bool? = nil) {
+    func play(
+        _ trackIDs: [UUID],
+        startingAt index: Int? = nil,
+        shuffled: Bool? = nil,
+        from title: String? = nil
+    ) {
         guard !trackIDs.isEmpty else { return }
+        queueTitle = title
         if let shuffled { library.updateSettings { $0.isShuffleEnabled = shuffled } }
         queue.repeatMode = library.settings.repeatMode
         queue.load(
@@ -223,6 +231,7 @@ final class AudioPlayerManager {
         player.replaceCurrentItem(with: nil)
         queue.clear()
         currentTrackID = nil
+        queueTitle = nil
         isPlaying = false
         isBuffering = false
         currentTime = 0
