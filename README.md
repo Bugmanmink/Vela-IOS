@@ -31,6 +31,9 @@ Tap the checklist button at the top left of the Songs screen. **Device Checks** 
 - pulling out an AirPod, and taking a call
 - closing and reopening the app
 - opening Now Playing from the mini-player, then swiping down to close it
+- opening the lyrics, tapping a line, scrolling away and waiting for them to come back
+- setting a crossfade in the queue and letting one song run into the next, also with the screen locked
+- turning Sing on while a stereo song plays
 - making a playlist, adding songs, dragging them into a new order and exporting it
 
 The volume slider only appears on a real iPhone. The Simulator doesn't show it.
@@ -45,8 +48,24 @@ Everything is in the Files app under **On My iPhone → Vela**:
 | `Library.previous.json` | The save before that, used if the main file is damaged |
 | `Audio` | Imported files |
 | `Artwork` | Cover art |
+| `Lyrics` | Lyrics that have been looked up, so each song is only looked up once |
 
 **Deleting the app deletes this folder.** Copy it somewhere else first if you need to reinstall under a different certificate. Backup and restore inside the app come in step 6.
+
+## Lyrics and the internet
+
+Vela uses lyrics saved inside the audio file if they are synced. Otherwise it asks [LRCLIB](https://lrclib.net), a free lyrics service, and sends the song's title, artist, album and length. That is the only time Vela goes online, and it only happens while the lyrics are open. Your audio never leaves the phone.
+
+Songs with real word timings light up word by word on the beat. For the rest, Vela estimates each word from the time of its line.
+
+## Playback options
+
+These are at the bottom of the queue.
+
+- **AutoPlay** adds songs from your library when the queue runs out. It leans towards the same artist and your favorites, and waits while repeat is on.
+- **Crossfade** blends the end of one song into the next, over 2 to 12 seconds.
+
+The **Sing** button in the lyrics turns down whatever is in the center of a stereo mix, which is usually the lead vocal. Other centered instruments get quieter too, and mono songs can't be changed.
 
 ## Playlists
 
@@ -72,10 +91,10 @@ tools/make_icons.py       draws the three app icons
 Vela/App                  entry point and wiring
 Vela/Models               tracks, playlists, receipts, settings
 Vela/Storage              library file, library in memory, artwork
-Vela/Audio                player, queue, Lock Screen, audio session
-Vela/Services             file import, tags, song matching, playlist export
+Vela/Audio                player, queue, crossfade, AutoPlay, Sing, Lock Screen, audio session
+Vela/Services             file import, tags, song matching, playlist export, lyrics
 Vela/Features/Library     songs, file picker, cover art
-Vela/Features/Player      mini-player, Now Playing, queue
+Vela/Features/Player      mini-player, Now Playing, lyrics, queue
 Vela/Features/Playlists   playlists, playlist page, editor
 Vela/Features/Settings    device checks and app icon
 VelaTests                 unit tests

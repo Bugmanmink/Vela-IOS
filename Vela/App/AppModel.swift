@@ -11,6 +11,7 @@ final class AppModel {
     let imports: ImportCoordinator
     let artworkStore: ArtworkStore
     let exporter: PlaylistExporter
+    let lyrics: LyricsController
 
     @ObservationIgnored private var hasStarted = false
     /// Files opened from another app before the library had finished loading.
@@ -22,6 +23,11 @@ final class AppModel {
         self.library = library
         self.artworkStore = artworkStore
         self.exporter = PlaylistExporter(locations: locations)
+        self.lyrics = LyricsController(service: LyricsService(
+            locations: locations,
+            fetch: LyricsNetwork.fetch,
+            readEmbedded: EmbeddedLyrics.read
+        ))
         self.player = AudioPlayerManager(
             library: library,
             source: LocalFileSource(locations: locations),

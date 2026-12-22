@@ -33,6 +33,10 @@ struct TrackKey: Hashable, Sendable {
         return words.joined(separator: " ")
     }
 
+    static func titleWithoutFeaturedArtists(_ title: String) -> String {
+        splitFeaturedArtists(from: title).title.trimmingCharacters(in: .whitespaces)
+    }
+
     private static func splitFeaturedArtists(from title: String) -> (title: String, featured: [String]) {
         var remaining = title
         var featured: [String] = []
@@ -53,7 +57,7 @@ struct TrackKey: Hashable, Sendable {
         return (remaining, featured)
     }
 
-    private static func splitArtists(_ artist: String) -> [String] {
+    static func splitArtists(_ artist: String) -> [String] {
         let separators = /(?i)\s*(?:,|&|;|\/|\s+and\s+|\s+x\s+|\s+feat\.?\s+|\s+ft\.?\s+|\s+featuring\s+)\s*/
         return artist.split(separator: separators).map(String.init)
     }

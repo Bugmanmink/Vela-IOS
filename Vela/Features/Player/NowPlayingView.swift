@@ -6,6 +6,8 @@ struct NowPlayingView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var isShowingQueue = false
+    @State private var isShowingLyrics = false
+    @Namespace private var coverSpace
     @State private var trackForPlaylist: Track?
     /// Counted, because the star also changes when the next song starts and that isn't a tap.
     @State private var favoriteTaps = 0
@@ -16,7 +18,11 @@ struct NowPlayingView: View {
         VStack(spacing: 20) {
             header
             if let track = player.currentTrack {
-                cover(for: track)
+                if isShowingLyrics {
+                    LyricsView(track: track)
+                } else {
+                    cover(for: track)
+                }
                 titleRow(for: track)
                 PositionScrubber(track: track)
                 transport
@@ -31,6 +37,7 @@ struct NowPlayingView: View {
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .background { AmbientBackground(artwork: player.currentTrack?.artwork) }
         .sensoryFeedback(.selection, trigger: model.library.settings)
+        .sensoryFeedback(.selection, trigger: isShowingLyrics)
         .sheet(isPresented: $isShowingQueue) { QueueView() }
         .sheet(item: $trackForPlaylist) { AddToPlaylistView(track: $0) }
         .modifier(PlaybackErrorAlert(isActive: true))
@@ -74,6 +81,7 @@ struct NowPlayingView: View {
             let side = max(min(geometry.size.width, geometry.size.height), 0)
             let isRaised = player.isPlaying || reduceMotion
             ArtworkView(reference: track.artwork, size: side, cornerRadius: 28)
+                .matchedGeometryEffect(id: "cover", in: coverSpace)
                 .shadow(
                     color: .black.opacity(isRaised ? 0.45 : 0.25),
                     radius: isRaised ? 30 : 12,
@@ -87,6 +95,16 @@ struct NowPlayingView: View {
 
     private func titleRow(for track: Track) -> some View {
         HStack(spacing: 12) {
+            // The cover shrinks into the title row to make room for the lyrics.
+            if isShowingLyrics {
+                Button {
+                    toggleLyrics()
+                } label: {
+                    ArtworkView(reference: track.artwork, size: 52, cornerRadius: 12)
+                        .matchedGeometryEffect(id: "cover", in: coverSpace)
+                }
+                .accessibilityHidden(true)
+            }
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 8) {
                     Text(track.title)
@@ -203,6 +221,7 @@ struct NowPlayingView: View {
 
     private func actionStrip(for track: Track) -> some View {
         HStack {
+            stripButton("Lyrics", systemImage: "quote.bubble", isOn: isShowingLyrics) { toggleLyrics() }
             stripButton("Add to Playlist", systemImage: "text.badge.plus") { trackForPlaylist = track }
             Spacer()
             HStack(spacing: 4) {
@@ -214,6 +233,15 @@ struct NowPlayingView: View {
             }
             Spacer()
             stripButton("Queue", systemImage: "list.bullet") { isShowingQueue = true }
+                .overlay(alignment: .topTrailing) {
+                    if model.library.settings.isAutoPlayEnabled {
+                        Image(systemName: "infinity")
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(.white.opacity(0.7))
+                            .padding(6)
+                            .accessibilityLabel("AutoPlay is on")
+                    }
+                }
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 10)
@@ -221,9 +249,14 @@ struct NowPlayingView: View {
         .glassEffect(.regular, in: .capsule)
     }
 
+    private func toggleLyrics() {
+        withAnimation(.spring(duration: 0.45, bounce: 0.15)) { isShowingLyrics.toggle() }
+    }
+
     private func stripButton(
         _ title: LocalizedStringKey,
         systemImage: String,
+        isOn: Bool = false,
         action: @escaping @MainActor () -> Void
     ) -> some View {
         Button {
@@ -231,10 +264,13 @@ struct NowPlayingView: View {
         } label: {
             Image(systemName: systemImage)
                 .font(.body.weight(.medium))
-                .frame(width: 48, height: 44)
+                .symbolVariant(isOn ? .fill : .none)
+                .frame(width: 46, height: 38)
+                .background(.white.opacity(isOn ? 0.22 : 0), in: .capsule)
                 .contentShape(.rect)
         }
         .accessibilityLabel(title)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
 

@@ -189,6 +189,11 @@ final class LibraryStore {
         }
         scheduleSave()
 
+        for id in ids {
+            // Most songs have no saved lyrics, so a missing file is normal.
+            try? FileManager.default.removeItem(at: locations.lyricsFile(for: id))
+        }
+
         let stillUsed = Set(tracks.compactMap(\.localFile?.fileName))
         for fileName in deleted.compactMap(\.localFile?.fileName) where !stillUsed.contains(fileName) {
             let url = locations.audioFile(named: fileName)

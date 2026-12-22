@@ -25,6 +25,12 @@ struct LibraryLocations: Sendable {
     var audioDirectory: URL { root.appending(path: "Audio", directoryHint: .isDirectory) }
     var artworkDirectory: URL { root.appending(path: "Artwork", directoryHint: .isDirectory) }
 
+    var lyricsDirectory: URL { root.appending(path: "Lyrics", directoryHint: .isDirectory) }
+
+    func lyricsFile(for trackID: UUID) -> URL {
+        lyricsDirectory.appending(path: "\(trackID.uuidString).json", directoryHint: .notDirectory)
+    }
+
     func audioFile(named fileName: String) -> URL {
         audioDirectory.appending(path: Self.lastComponent(of: fileName), directoryHint: .notDirectory)
     }

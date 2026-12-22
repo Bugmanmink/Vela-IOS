@@ -25,6 +25,11 @@ final class AudioPlayerManager {
         set { if !newValue { errorMessage = nil } }
     }
 
+    /// Whether the vocals are turned down.
+    private(set) var isVocalReductionOn = false
+    /// True if that can't work for this song, for example because it is mono.
+    private(set) var isVocalReductionUnavailable = false
+
     var currentTrack: Track? { currentTrackID.flatMap { library.track($0) } }
     var remainingTime: TimeInterval { max(duration - currentTime, 0) }
 
@@ -33,6 +38,9 @@ final class AudioPlayerManager {
     private let nowPlaying: NowPlayingCenter
 
     @ObservationIgnored private var player = AVPlayer()
+    /// The previous song while it fades out under the next one.
+    @ObservationIgnored private var fade: Fade?
+    @ObservationIgnored private let vocalSwitch = VocalReductionSwitch()
     @ObservationIgnored private var session: AudioSessionController?
     @ObservationIgnored private var remoteCommands: RemoteCommandController?
 
@@ -50,6 +58,11 @@ final class AudioPlayerManager {
     @ObservationIgnored private var pendingSeek: TimeInterval?
     @ObservationIgnored private var shouldResumeAfterInterruption = false
     @ObservationIgnored private var consecutiveFailures = 0
+
+    private struct Fade {
+        let outgoing: AVPlayer
+        let task: Task<Void, Never>
+    }
 
     /// Which way to keep looking when a song in the queue can't be played.
     private enum SkipDirection {
@@ -135,6 +148,7 @@ final class AudioPlayerManager {
     }
 
     func pause() {
+        endCrossfade()
         shouldResumeAfterInterruption = false
         isPlaying = false
         isBuffering = false
@@ -164,6 +178,7 @@ final class AudioPlayerManager {
 
     func seek(to time: TimeInterval) {
         guard currentTrackID != nil else { return }
+        endCrossfade()
         let target = duration > 0 ? min(max(time, 0), duration) : max(time, 0)
         currentTime = target
 
@@ -197,6 +212,29 @@ final class AudioPlayerManager {
     func cycleRepeatMode() {
         queue.repeatMode = library.settings.repeatMode.next
         library.updateSettings { $0.repeatMode = queue.repeatMode }
+        updateAutoPlay()
+    }
+
+    func setAutoPlay(_ isOn: Bool) {
+        library.updateSettings { $0.isAutoPlayEnabled = isOn }
+        updateAutoPlay()
+    }
+
+    /// Adds AutoPlay songs once nothing else is queued, or takes them out if they no longer apply.
+    /// A repeating queue never runs out, so repeat switches them off.
+    private func updateAutoPlay() {
+        guard library.settings.isAutoPlayEnabled, queue.repeatMode == .off else {
+            queue.removeUpcomingAutoPlay()
+            return
+        }
+        guard queue.current != nil, queue.upNext.isEmpty else { return }
+        var generator = SystemRandomNumberGenerator()
+        queue.appendAutoPlay(AutoPlayPicker.pick(
+            from: library.tracks.filter(library.hasPlayableFile),
+            after: currentTrack,
+            recentlyPlayed: Set(queue.items.suffix(50).map(\.trackID)),
+            using: &generator
+        ))
     }
 
     func playNext(_ trackIDs: [UUID]) {
@@ -217,6 +255,7 @@ final class AudioPlayerManager {
 
     func removeUpNext(atOffsets offsets: IndexSet) {
         queue.removeUpNext(atOffsets: offsets)
+        updateAutoPlay()
     }
 
     /// Call before deleting tracks, so the player isn't left holding a file that is gone.
@@ -226,6 +265,7 @@ final class AudioPlayerManager {
     }
 
     func stop() {
+        endCrossfade()
         cancelLoad()
         player.pause()
         player.replaceCurrentItem(with: nil)
@@ -265,7 +305,12 @@ final class AudioPlayerManager {
         isSeeking = false
     }
 
-    private func loadCurrentItem(onFailure direction: SkipDirection, playWhenReady: Bool = true) {
+    private func loadCurrentItem(
+        onFailure direction: SkipDirection,
+        playWhenReady: Bool = true,
+        keepsCrossfade: Bool = false
+    ) {
+        if !keepsCrossfade { endCrossfade() }
         cancelLoad()
         player.pause()
         player.replaceCurrentItem(with: nil)
@@ -280,8 +325,10 @@ final class AudioPlayerManager {
         currentTime = 0
         duration = track.duration
         isPlaying = playWhenReady
-        isBuffering = playWhenReady
+        isBuffering = playWhenReady && !keepsCrossfade
+        isVocalReductionUnavailable = false
         errorMessage = nil
+        updateAutoPlay()
         updateNowPlaying()
 
         let thisLoad = loadID
@@ -318,6 +365,7 @@ final class AudioPlayerManager {
             }
         }
 
+        if isVocalReductionOn { addVocalReduction(to: item) }
         player.replaceCurrentItem(with: item)
         if isPlaying { startPlayer() }
     }
@@ -361,8 +409,9 @@ final class AudioPlayerManager {
         }
 
         if case .play = step {
-            loadCurrentItem(onFailure: direction, playWhenReady: isPlaying)
+            loadCurrentItem(onFailure: direction, playWhenReady: isPlaying, keepsCrossfade: true)
         } else {
+            endCrossfade()
             cancelLoad()
             player.replaceCurrentItem(with: nil)
             isPlaying = false
@@ -399,7 +448,92 @@ final class AudioPlayerManager {
         seek(to: 0)
     }
 
+    // MARK: Crossfade
+
+    private func startCrossfadeIfDue() {
+        let length = library.settings.crossfadeDuration
+        let remaining = duration - currentTime
+        // Very short songs would spend their whole length fading.
+        guard length > 0, fade == nil, isPlaying, duration > length * 2,
+              remaining <= length, remaining > 0.5, queue.hasNextAfterCurrentEnds
+        else { return }
+
+        let outgoing = player
+        stopObservingPlayer()
+        _ = queue.advance(.trackEnded)
+        player = AVPlayer()
+        player.volume = 0
+        observePlayer()
+        fade = Fade(outgoing: outgoing, task: fadeTask(from: outgoing, to: player, lasting: remaining))
+        consecutiveFailures = 0
+        loadCurrentItem(onFailure: .forward, keepsCrossfade: true)
+    }
+
+    private func fadeTask(
+        from outgoing: AVPlayer, to incoming: AVPlayer, lasting seconds: TimeInterval
+    ) -> Task<Void, Never> {
+        Task {
+            let clock = ContinuousClock()
+            let start = clock.now
+            var progress = 0.0
+            while progress < 1 {
+                do {
+                    try await Task.sleep(for: .milliseconds(40))
+                } catch {
+                    return // Something else ended this fade and has already tidied up.
+                }
+                progress = (clock.now - start) / .seconds(seconds)
+                let volumes = CrossfadeCurve.volumes(at: progress)
+                outgoing.volume = volumes.outgoing
+                incoming.volume = volumes.incoming
+            }
+            endCrossfade()
+        }
+    }
+
+    /// Drops the outgoing song and brings the current one to full volume.
+    private func endCrossfade() {
+        guard let fade else { return }
+        self.fade = nil
+        fade.task.cancel()
+        fade.outgoing.pause()
+        fade.outgoing.replaceCurrentItem(with: nil)
+        player.volume = 1
+    }
+
+    // MARK: Vocals
+
+    func setVocalReduction(_ isOn: Bool) {
+        isVocalReductionOn = isOn
+        vocalSwitch.isOn = isOn
+        if isOn, let item = player.currentItem { addVocalReduction(to: item) }
+    }
+
+    /// Stays on the item once added. Turning Sing off then only makes it pass the sound through.
+    private func addVocalReduction(to item: AVPlayerItem) {
+        guard item.audioMix == nil else { return }
+        let asset = item.asset
+        let thisLoad = loadID
+        Task {
+            let mix = await VocalReductionTap.makeMix(for: asset, controlledBy: vocalSwitch)
+            if let mix {
+                if item.audioMix == nil { item.audioMix = mix.audioMix }
+            } else if thisLoad == loadID {
+                isVocalReductionUnavailable = true
+            }
+        }
+    }
+
     // MARK: Watching the player
+
+    /// The exact position, for lyrics. `currentTime` only changes four times a second.
+    var livePosition: TimeInterval {
+        guard !isSeeking, pendingSeek == nil, let item = player.currentItem, item.status == .readyToPlay else {
+            return currentTime
+        }
+        let seconds = player.currentTime().seconds
+        return seconds.isFinite ? max(seconds, 0) : currentTime
+    }
 
     private func observePlayer() {
         timeObserver = player.addPeriodicTimeObserver(
@@ -417,11 +551,18 @@ final class AudioPlayerManager {
             }
     }
 
+    private func stopObservingPlayer() {
+        if let timeObserver { player.removeTimeObserver(timeObserver) }
+        timeObserver = nil
+        playerSubscription = nil
+    }
+
     private func playerTimeChanged(to seconds: TimeInterval) {
         guard !isSeeking, pendingSeek == nil, seconds.isFinite,
               player.currentItem?.status == .readyToPlay
         else { return }
         currentTime = max(seconds, 0)
+        startCrossfadeIfDue()
     }
 
     private func updateNowPlaying() {
@@ -460,10 +601,9 @@ final class AudioPlayerManager {
         let position = currentTime
         let wasPlaying = isPlaying
 
+        endCrossfade()
         cancelLoad()
-        if let timeObserver { player.removeTimeObserver(timeObserver) }
-        timeObserver = nil
-        playerSubscription = nil
+        stopObservingPlayer()
         player = AVPlayer()
         observePlayer()
 

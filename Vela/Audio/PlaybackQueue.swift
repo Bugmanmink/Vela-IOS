@@ -20,10 +20,13 @@ struct PlaybackQueue: Equatable, Sendable {
     struct Item: Identifiable, Hashable, Sendable {
         let id: UUID
         let trackID: UUID
+        /// Added by AutoPlay. In what's up next, these always come after songs the person chose.
+        let isAutoPlay: Bool
 
-        init(id: UUID = UUID(), trackID: UUID) {
+        init(id: UUID = UUID(), trackID: UUID, isAutoPlay: Bool = false) {
             self.id = id
             self.trackID = trackID
+            self.isAutoPlay = isAutoPlay
         }
     }
 
@@ -57,6 +60,13 @@ struct PlaybackQueue: Equatable, Sendable {
     }
 
     var isEmpty: Bool { items.isEmpty }
+
+    /// True if a new song starts by itself when this one ends.
+    var hasNextAfterCurrentEnds: Bool {
+        var copy = self
+        if case .play = copy.advance(.trackEnded) { return true }
+        return false
+    }
 
     // MARK: Building
 
@@ -161,9 +171,9 @@ struct PlaybackQueue: Equatable, Sendable {
         guard let current, let currentIndex else { return }
 
         if shuffled {
-            var upcoming = Array(items.dropFirst(currentIndex + 1))
-            upcoming.shuffle(using: &generator)
-            items = Array(items.prefix(currentIndex + 1)) + upcoming
+            var chosen = upNext.filter { !$0.isAutoPlay }
+            chosen.shuffle(using: &generator)
+            items = Array(items.prefix(currentIndex + 1)) + chosen + upNext.filter(\.isAutoPlay)
         } else {
             items = unshuffledItems
             self.currentIndex = items.firstIndex { $0.id == current.id }
@@ -189,9 +199,30 @@ struct PlaybackQueue: Equatable, Sendable {
     mutating func append(_ trackIDs: [UUID]) {
         let newItems = trackIDs.map { Item(trackID: $0) }
         guard !newItems.isEmpty else { return }
+        Self.insertBeforeAutoPlay(newItems, in: &items, after: currentIndex)
+        let currentID = current?.id
+        let originalIndex = unshuffledItems.firstIndex { $0.id == currentID }
+        Self.insertBeforeAutoPlay(newItems, in: &unshuffledItems, after: originalIndex)
+        if currentIndex == nil { currentIndex = 0 }
+    }
+
+    private static func insertBeforeAutoPlay(_ newItems: [Item], in items: inout [Item], after index: Int?) {
+        let start = index.map { $0 + 1 } ?? 0
+        let position = items[start...].firstIndex(where: \.isAutoPlay) ?? items.count
+        items.insert(contentsOf: newItems, at: position)
+    }
+
+    mutating func appendAutoPlay(_ trackIDs: [UUID]) {
+        guard currentIndex != nil else { return }
+        let newItems = trackIDs.map { Item(trackID: $0, isAutoPlay: true) }
         items.append(contentsOf: newItems)
         unshuffledItems.append(contentsOf: newItems)
-        if currentIndex == nil { currentIndex = 0 }
+    }
+
+    /// Drops AutoPlay's songs that haven't started yet.
+    mutating func removeUpcomingAutoPlay() {
+        let upcoming = Set(upNext.filter(\.isAutoPlay).map(\.id))
+        removeItems { upcoming.contains($0.id) }
     }
 
     /// Reorders the upcoming items. Offsets are relative to `upNext`.

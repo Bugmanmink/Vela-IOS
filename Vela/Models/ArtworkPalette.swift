@@ -27,15 +27,31 @@ struct RGBColor: Hashable, Sendable {
     }
 }
 
-/// The color a cover gives the screen behind it.
+/// The colors a cover gives the screen behind it.
 struct ArtworkPalette: Hashable, Sendable {
-    /// Dark enough for white text.
-    var background: RGBColor
+    /// One to six colors, the strongest first. All are dark enough for white text.
+    var colors: [RGBColor]
+
+    var background: RGBColor { colors[0] }
 
     /// Used when there is no cover.
-    static let fallback = ArtworkPalette(background: RGBColor(red: 0.16, green: 0.14, blue: 0.26))
+    static let fallback = ArtworkPalette(colors: [
+        RGBColor(red: 0.24, green: 0.16, blue: 0.42),
+        RGBColor(red: 0.03, green: 0.26, blue: 0.33),
+        RGBColor(red: 0.40, green: 0.16, blue: 0.24),
+    ])
 
-    /// Finds the main color in 8-bit RGBA pixels.
+    /// Colors for a 3 by 3 mesh, row by row. Lower rows are darker, because the controls sit there.
+    var meshColors: [RGBColor] {
+        let layout: [(color: Int, brightness: Double)] = [
+            (0, 0.90), (1, 0.95), (2, 0.80),
+            (3, 0.85), (0, 1.00), (1, 0.70),
+            (4, 0.50), (5, 0.60), (0, 0.45),
+        ]
+        return layout.map { colors[$0.color % colors.count].scaled(by: $0.brightness) }
+    }
+
+    /// Finds the main colors in 8-bit RGBA pixels.
     ///
     /// Pixels are grouped by hue and colorful ones count for more, so a cover with a strong color
     /// on a black or white background gives that color and not gray.
@@ -79,17 +95,24 @@ struct ArtworkPalette: Hashable, Sendable {
         guard everything.weight > 0 else { return nil }
         // Below this, the cover is close enough to black and white that a hue would look wrong.
         let isColorful = colorfulness / everything.weight > 0.03
-        let strongest = groups.max { $0.weight < $1.weight } ?? everything
-        let chosen = isColorful ? strongest : everything
-        let average = RGBColor(
-            red: chosen.red / chosen.weight,
-            green: chosen.green / chosen.weight,
-            blue: chosen.blue / chosen.weight
-        )
-        background = average.darkenedForWhiteText()
+        let ranked = groups.sorted { $0.weight > $1.weight }
+        let chosen = if isColorful, let strongest = ranked.first {
+            // Hues that only show up in a few pixels would look out of place this large.
+            ranked.prefix(6).filter { $0.weight > strongest.weight * 0.08 }
+        } else {
+            [everything]
+        }
+        colors = chosen.map { group in
+            RGBColor(
+                red: group.red / group.weight,
+                green: group.green / group.weight,
+                blue: group.blue / group.weight
+            )
+            .darkenedForWhiteText()
+        }
     }
 
-    init(background: RGBColor) {
-        self.background = background
+    private init(colors: [RGBColor]) {
+        self.colors = colors.map { $0.darkenedForWhiteText() }
     }
 }

@@ -1,55 +1,46 @@
 import SwiftUI
-import UIKit
 
-/// The current cover, blurred until only its colors are left.
+/// The current cover's colors, drifting slowly behind the player.
 struct AmbientBackground: View {
     @Environment(AppModel.self) private var model
     let artwork: ArtworkReference?
 
-    private struct Backdrop: Equatable {
-        var artwork: ArtworkReference?
-        var image: UIImage?
-        var palette = ArtworkPalette.fallback
-    }
-
-    @State private var backdrop = Backdrop()
+    @State private var palette = ArtworkPalette.fallback
 
     var body: some View {
         ZStack {
-            Color(backdrop.palette.background)
-            if let image = backdrop.image {
-                // The overlay keeps the image from stretching the screen's layout.
-                Color.clear
-                    .overlay {
-                        Image(uiImage: image)
-                            .resizable()
-                            .scaledToFill()
-                    }
-                    .clipped()
-                    .blur(radius: 70, opaque: true)
-                    .saturation(1.35)
-                    .opacity(0.65)
-                    .id(backdrop.artwork)
-                    .transition(.opacity)
-            }
-            // Keeps white text readable even over a white cover.
-            LinearGradient(
-                colors: [.black.opacity(0.42), .black.opacity(0.60)],
-                startPoint: .top,
-                endPoint: .bottom
-            )
+            Color(palette.background)
+            DriftingMesh(colors: palette.meshColors.map { Color($0) })
+                // A new identity makes the old colors fade out while the new ones fade in.
+                .id(palette)
+                .transition(.opacity)
         }
         .ignoresSafeArea()
         .accessibilityHidden(true)
         .task(id: artwork) {
-            var next = Backdrop(artwork: artwork)
-            if let artwork {
-                // The blur hides all detail, so a tiny image looks the same and costs far less.
-                next.image = await model.artworkStore.image(for: artwork, maximumPixelSize: 96)
-                next.palette = await model.artworkStore.palette(for: artwork) ?? .fallback
+            var next = ArtworkPalette.fallback
+            if let artwork, let found = await model.artworkStore.palette(for: artwork) {
+                next = found
             }
             guard !Task.isCancelled else { return }
-            withAnimation(.easeInOut(duration: 0.8)) { backdrop = next }
+            withAnimation(.easeInOut(duration: 0.8)) { palette = next }
+        }
+    }
+}
+
+private struct DriftingMesh: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let colors: [Color]
+
+    var body: some View {
+        // The movement is slow enough that 20 frames a second looks smooth and saves battery.
+        TimelineView(.animation(minimumInterval: 1 / 20, paused: reduceMotion)) { context in
+            MeshGradient(
+                width: 3,
+                height: 3,
+                points: MeshDrift.points(at: context.date.timeIntervalSinceReferenceDate),
+                colors: colors
+            )
         }
     }
 }

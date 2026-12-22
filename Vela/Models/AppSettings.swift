@@ -37,15 +37,38 @@ enum AppIconChoice: String, Codable, Sendable, CaseIterable, Identifiable {
 struct AppSettings: Codable, Hashable, Sendable {
     var repeatMode: RepeatMode
     var isShuffleEnabled: Bool
+    /// Keeps playing songs from the library when the queue runs out.
+    var isAutoPlayEnabled: Bool
+    /// In seconds. 0 turns crossfade off.
+    var crossfadeDuration: TimeInterval {
+        didSet { crossfadeDuration = Self.validCrossfade(crossfadeDuration) }
+    }
 
-    init(repeatMode: RepeatMode = .off, isShuffleEnabled: Bool = false) {
+    static let crossfadeChoices: [TimeInterval] = [0, 2, 4, 6, 8, 10, 12]
+
+    init(
+        repeatMode: RepeatMode = .off,
+        isShuffleEnabled: Bool = false,
+        isAutoPlayEnabled: Bool = false,
+        crossfadeDuration: TimeInterval = 0
+    ) {
         self.repeatMode = repeatMode
         self.isShuffleEnabled = isShuffleEnabled
+        self.isAutoPlayEnabled = isAutoPlayEnabled
+        self.crossfadeDuration = Self.validCrossfade(crossfadeDuration)
     }
 
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         repeatMode = try container.decodeIfPresent(RepeatMode.self, forKey: .repeatMode) ?? .off
         isShuffleEnabled = try container.decodeIfPresent(Bool.self, forKey: .isShuffleEnabled) ?? false
+        isAutoPlayEnabled = try container.decodeIfPresent(Bool.self, forKey: .isAutoPlayEnabled) ?? false
+        crossfadeDuration = Self.validCrossfade(
+            try container.decodeIfPresent(TimeInterval.self, forKey: .crossfadeDuration) ?? 0
+        )
+    }
+
+    private static func validCrossfade(_ seconds: TimeInterval) -> TimeInterval {
+        seconds.isFinite ? min(max(seconds, 0), 12) : 0
     }
 }

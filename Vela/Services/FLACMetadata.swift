@@ -15,6 +15,9 @@ struct FLACMetadata: Equatable, Sendable {
     var title: String? { joinedComment("TITLE") }
     var artist: String? { joinedComment("ARTIST") ?? joinedComment("ALBUMARTIST") }
     var albumTitle: String? { joinedComment("ALBUM") }
+    var lyrics: String? {
+        ["SYNCEDLYRICS", "LYRICS", "UNSYNCEDLYRICS"].lazy.compactMap { comments[$0]?.first }.first
+    }
     var isExplicit: Bool {
         comments["ITUNESADVISORY"]?.first == "1" || comments["EXPLICIT"]?.first == "1"
     }
