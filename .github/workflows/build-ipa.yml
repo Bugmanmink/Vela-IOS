@@ -1,0 +1,101 @@
+name: Build Vela.ipa
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: Which GitHub runner to use
+        type: choice
+        # xcode-27 has the iOS 27 SDK. The others have the iOS 26 SDK.
+        options: [xcode-27, macos-26, macos-latest]
+        default: xcode-27
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build on ${{ inputs.runner || 'xcode-27' }}
+    runs-on: ${{ inputs.runner || 'xcode-27' }}
+    timeout-minutes: 45
+    outputs:
+      xcode-ready: ${{ steps.xcode.outputs.ready }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Select Xcode
+        id: xcode
+        run: bash scripts/select-xcode.sh
+
+      - name: Install XcodeGen
+        run: command -v xcodegen || brew install xcodegen
+
+      - name: Build unsigned IPA
+        run: bash scripts/build-ipa.sh
+
+      - name: Upload Vela.ipa
+        uses: actions/upload-artifact@v7
+        with:
+          path: build/Vela.ipa
+          # Without this, GitHub wraps the IPA in a zip that has to be unpacked before signing.
+          archive: false
+          if-no-files-found: error
+          overwrite: true
+
+      # This runs last, so a failing test shows up but never keeps the IPA from you.
+      - name: Run unit tests
+        timeout-minutes: 20
+        run: bash scripts/run-tests.sh
+
+      - name: Upload logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-logs
+          path: build/*.log
+          if-no-files-found: ignore
+          overwrite: true
+
+  # Runs only if the first runner had no usable Xcode. A mistake in the code would fail here in
+  # the same way, so it isn't built twice.
+  fallback:
+    name: Build on macos-26 (fallback)
+    needs: build
+    if: ${{ failure() && needs.build.outputs.xcode-ready != 'true' && inputs.runner != 'macos-26' }}
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Select Xcode
+        run: bash scripts/select-xcode.sh
+
+      - name: Install XcodeGen
+        run: command -v xcodegen || brew install xcodegen
+
+      - name: Build unsigned IPA
+        run: bash scripts/build-ipa.sh
+
+      - name: Upload Vela.ipa
+        uses: actions/upload-artifact@v7
+        with:
+          path: build/Vela.ipa
+          archive: false
+          if-no-files-found: error
+          overwrite: true
+
+      - name: Upload logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-logs
+          path: build/*.log
+          if-no-files-found: ignore
+          overwrite: true

@@ -1,0 +1,65 @@
+name: Vela
+
+options:
+  minimumXcodeGenVersion: "2.42.0"
+  bundleIdPrefix: app.vela
+  deploymentTarget:
+    iOS: "26.0"
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "0.1.0"
+    # CI replaces this with the workflow run number.
+    CURRENT_PROJECT_VERSION: "1"
+    DEAD_CODE_STRIPPING: YES
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    LOCALIZATION_PREFERS_STRING_CATALOGS: YES
+
+targets:
+  Vela:
+    type: application
+    platform: iOS
+    sources:
+      - path: Vela
+        excludes:
+          - Info.plist
+          - Vela.entitlements
+    settings:
+      base:
+        PRODUCT_NAME: Vela
+        PRODUCT_BUNDLE_IDENTIFIER: app.vela.player
+        TARGETED_DEVICE_FAMILY: "1"
+        INFOPLIST_FILE: Vela/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: Vela/Vela.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: "AppIcon-Winter AppIcon-Blue"
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+
+  VelaTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: VelaTests
+    dependencies:
+      - target: Vela
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.vela.player.tests
+        GENERATE_INFOPLIST_FILE: YES
+
+schemes:
+  Vela:
+    build:
+      targets:
+        Vela: all
+        VelaTests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - VelaTests
+    archive:
+      config: Release

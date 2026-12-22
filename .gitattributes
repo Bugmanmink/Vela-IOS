@@ -1,0 +1,3 @@
+# Windows line endings would stop the build scripts from running on the Mac runner.
+* text=auto eol=lf
+*.png binary

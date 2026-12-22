@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+	Empty on purpose. Nothing in Vela needs an entitlement: background audio, file sharing and
+	alternate icons are all Info.plist settings. An entitlement that the ESign certificate doesn't
+	cover would stop the app from installing.
+-->
+<plist version="1.0">
+<dict/>
+</plist>
